@@ -17,6 +17,9 @@ import pandas as pd
 import numpy as np
 import json
 import os
+import shutil
+import struct
+import tempfile
 from nfstream import NFPlugin, NFStreamer
 from nfstream.plugins import SPLT, DHCP, FlowSlicer, MDNS
 
@@ -986,6 +989,44 @@ class NFStreamTest(object):
             "{}\t: {}".format(".test_max_nflows".ljust(60, " "), "OK")
         )
 
+    @staticmethod
+    def test_vlan_qinq():
+        print(
+            "\n----------------------------------------------------------------------"
+        )
+        payload = b"x" * 50
+        tcp = struct.pack("!HHIIBBHHH", 1111, 443, 1, 1, 5 << 4, 0x18, 8192, 0, 0) + payload
+        ip = struct.pack(
+            "!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 1, 0, 64, 6, 0,
+            bytes([10, 0, 0, 1]), bytes([10, 0, 0, 2]),
+        )
+        # (TPID, VLAN ID) tags, outermost first: 802.1Q, 802.1Q-in-802.1Q, 802.1ad and 0x9100 QinQ
+        cases = (
+            ((0x8100, 10),),
+            ((0x8100, 100), (0x8100, 10)),
+            ((0x88A8, 100), (0x8100, 10)),
+            ((0x9100, 100), (0x8100, 10)),
+        )
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            for idx, tags in enumerate(cases):
+                frame = bytes.fromhex("aabbcc000002aabbcc000001")
+                for tpid, vid in tags:
+                    frame += struct.pack("!HH", tpid, vid)
+                frame += struct.pack("!H", 0x0800) + ip + tcp
+                path = os.path.join(tmp_dir, "vlan_{}.pcap".format(idx))
+                with open(path, "wb") as f:
+                    f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+                    for i in range(3):
+                        f.write(struct.pack("<IIII", 1000 + i, 0, len(frame), len(frame)) + frame)
+                flows = list(NFStreamer(source=path))
+                assert len(flows) == 1
+                assert flows[0].bidirectional_packets == 3
+                assert flows[0].vlan_id == 10
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        print("{}\t: {}".format(".test_vlan_qinq".ljust(60, " "), "OK"))
+
 
 if __name__ == "__main__":
     # IMPORTANT: As NFStream input is network bytes, we rely on fuzzing techniques to ensure robustness.
@@ -1025,3 +1066,4 @@ if __name__ == "__main__":
     NFStreamTest.test_optional_string_fields()
     NFStreamTest.test_anonymize_absent_values()
     NFStreamTest.test_max_nflows()
+    NFStreamTest.test_vlan_qinq()
