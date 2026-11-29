@@ -24,6 +24,8 @@ If not, see <http://www.gnu.org/licenses/>.
 #define SLARP                  0x8035   // Cisco Slarp
 #define CISCO_D_PROTO          0x2000	// Cisco Discovery Protocol
 #define VLAN                   0x8100
+#define VLAN_8021AD            0x88A8 // IEEE 802.1ad (QinQ) S-tag
+#define VLAN_9100              0x9100 // legacy QinQ S-tag
 #define MPLS_UNI               0x8847
 #define MPLS_MULTI             0x8848
 #define PPPoE                  0x8864
@@ -629,12 +631,14 @@ static int packet_ether_type_checker(uint32_t caplen, const uint8_t *packet, uin
   } mpls;
   switch((*type)) {
   case VLAN:
+  case VLAN_8021AD:
+  case VLAN_9100:
     if (*ip_offset + 4 >= (int) caplen) return 0;
     (*vlan_id) = ((packet[(*ip_offset)] << 8) + packet[(*ip_offset)+1]) & 0xFFF;
     (*type) = (packet[(*ip_offset)+2] << 8) + packet[(*ip_offset)+3];
     (*ip_offset) += 4;
     // double tagging for 802.1Q
-    while(((*type) == 0x8100) && (((uint32_t)(*ip_offset + 4)) < caplen)) {
+    while(((*type) == VLAN || (*type) == VLAN_8021AD || (*type) == VLAN_9100) && (((uint32_t)(*ip_offset + 4)) < caplen)) {
       (*vlan_id) = ((packet[(*ip_offset)] << 8) + packet[(*ip_offset)+1]) & 0xFFF;
       (*type) = (packet[(*ip_offset)+2] << 8) + packet[(*ip_offset)+3];
       (*ip_offset) += 4;
