@@ -996,28 +996,18 @@ static uint8_t flow_expiration_handler(struct nf_flow *flow, struct nf_packet *p
  * flow_init_splt: Flow SPLT structure initializer.
  */
 static uint8_t flow_init_splt(struct nf_flow *flow, uint16_t splt, uint16_t packet_size) {
+  // The flow, and whatever was already allocated into it, stay owned by the caller:
+  // on failure we only report it, we never free what we did not allocate here.
   flow->splt_direction = (int8_t*)ndpi_malloc(sizeof(int8_t) * splt); // direction on int8 is more than sufficient.
-  if (flow->splt_direction == NULL) {
-    ndpi_free(flow);
-    return 0;
-  }
+  if (flow->splt_direction == NULL) return 0;
   memset(flow->splt_direction, -1, sizeof(int8_t) * splt); // Fill it with -1 as missing data value.
   // ps array allocation.
   flow->splt_ps = (int32_t*)ndpi_malloc(sizeof(int32_t) * splt);
-  if (flow->splt_ps == NULL) {
-    ndpi_free(flow->splt_direction);
-    ndpi_free(flow);
-    return 0;
-  }
+  if (flow->splt_ps == NULL) return 0;
   memset(flow->splt_ps, -1, sizeof(int32_t) * splt); //-1 for missing values
   // piat_ms array allocation
   flow->splt_piat_ms = (int64_t*)ndpi_malloc(sizeof(int64_t) * splt); // int64 as time diff between two uint64.
-  if (flow->splt_piat_ms == NULL) {
-    ndpi_free(flow->splt_direction);
-    ndpi_free(flow->splt_ps);
-    ndpi_free(flow);
-    return 0;
-  }
+  if (flow->splt_piat_ms == NULL) return 0;
   memset(flow->splt_piat_ms, -1, sizeof(int64_t) * splt); // -1 for missing values
   // SPLT values initialization
   flow->splt_direction[0] = 0; // First packet always src->dst
@@ -1088,8 +1078,7 @@ static uint8_t flow_init_bidirectional_dissection(struct ndpi_detection_module_s
                                            struct nf_flow *flow, struct nf_packet *packet, uint8_t sync) {
   flow->ndpi_flow = (struct ndpi_flow_struct *)ndpi_flow_malloc(SIZEOF_FLOW_STRUCT);
   if (flow->ndpi_flow == NULL) {
-    ndpi_free(flow);
-    return 0;
+    return 0; // The caller owns the flow and releases it.
   } else {
     memset(flow->ndpi_flow, 0, SIZEOF_FLOW_STRUCT);
   }
@@ -1712,6 +1701,9 @@ struct nf_flow *meter_initialize_flow(struct nf_packet *packet, uint8_t accounti
                                                                     packet_size, flow, packet, sync);
   if (!flow_init_bidirectional_success)
   {
+    // Initialization can fail after it already allocated part of the flow.
+    flow_free_ndpi_data(flow);
+    flow_free_splt_data(flow);
     ndpi_free(flow);
     return NULL;
   }
