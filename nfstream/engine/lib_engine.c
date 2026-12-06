@@ -342,6 +342,12 @@ static int packet_get_ip_info(const uint8_t version, uint16_t vlan_id, ndpi_pack
     l3 = (const uint8_t*)iph6;
   }
   if (ndpi_max(ntohs(iph->tot_len) , ipsize)< l4_offset + l4_packet_len) return 0;
+  // l4_packet_len is derived from the IP header length field, which is attacker
+  // controlled and can exceed the bytes actually captured on a truncated or
+  // crafted packet. Cap it to the captured L4 bytes so the transport parsers
+  // below cannot read past the packet buffer. l4_offset <= ipsize is already
+  // guaranteed above.
+  if (l4_packet_len > ipsize - l4_offset) l4_packet_len = ipsize - l4_offset;
   *proto = iph->protocol;
   l4 =& ((const uint8_t *) l3)[l4_offset];
   if (*proto == IPPROTO_TCP && l4_packet_len >= sizeof(struct ndpi_tcphdr)) { // TCP Processing
