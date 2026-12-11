@@ -887,7 +887,8 @@ static void flow_bidirectional_dissection_collect_info(struct ndpi_detection_mod
   // nDPI 5.0: ndpi_protocol2name expects .proto field, not full structure
   ndpi_protocol2name(dissector, flow->detected_protocol.proto, flow->application_name, sizeof(flow->application_name));
   // Application category name (Streaming, SocialNetwork, etc.).
-  memcpy(flow->category_name, ndpi_category_get_name(dissector, flow->detected_protocol.category), 24);
+  // Bound the copy by the name: category names are NUL terminated strings as short as one byte.
+  ndpi_snprintf(flow->category_name, sizeof(flow->category_name), "%s", ndpi_category_get_name(dissector, flow->detected_protocol.category));
   // Requested server name: HTTP server, DNS, etc.
   memcpy(flow->requested_server_name, flow->ndpi_flow->host_server_name, sizeof(flow->requested_server_name));
   // DHCP: We put DHCP fingerprint in client side: this can be helpful for device identification approaches.
