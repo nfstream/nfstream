@@ -17,6 +17,8 @@ import pandas as pd
 import numpy as np
 import json
 import os
+import struct
+import tempfile
 from nfstream import NFPlugin, NFStreamer
 from nfstream.plugins import SPLT, DHCP, FlowSlicer, MDNS
 
@@ -509,6 +511,54 @@ class NFStreamTest(object):
         print(
             "{}\t: {}".format(
                 ".test_tunnel_decoding".ljust(60, " "), "OK"
+            )
+        )
+
+    @staticmethod
+    def test_linux_cooked_v2():
+        print(
+            "\n----------------------------------------------------------------------"
+        )
+        payload = b"x" * 50
+        tcp = struct.pack("!HHIIBBHHH", 1111, 2222, 1, 1, 5 << 4, 0x18, 8192, 0, 0) + payload
+        ip = struct.pack(
+            "!BBHHHBBH4s4s",
+            0x45,
+            0,
+            20 + len(tcp),
+            1,
+            0,
+            64,
+            6,
+            0,
+            bytes([10, 0, 0, 1]),
+            bytes([10, 0, 0, 2]),
+        )
+        sll2 = struct.pack(
+            "!HHIHBB8s", 0x0800, 0, 2, 1, 0, 6, bytes.fromhex("aabbcc0000010000")
+        )
+        frame = sll2 + ip + tcp
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sll2.pcap")
+            with open(path, "wb") as f:
+                f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 276))
+                for i in range(3):
+                    f.write(
+                        struct.pack("<IIII", 1000 + i, 0, len(frame), len(frame)) + frame
+                    )
+            flows = list(NFStreamer(source=path, n_meters=1))
+        assert len(flows) == 1
+        flow = flows[0]
+        assert flow.src_ip == "10.0.0.1"
+        assert flow.dst_ip == "10.0.0.2"
+        assert flow.src_port == 1111
+        assert flow.dst_port == 2222
+        assert flow.protocol == 6
+        assert flow.bidirectional_packets == 3
+        assert flow.bidirectional_bytes == 330
+        print(
+            "{}\t: {}".format(
+                ".test_linux_cooked_v2".ljust(60, " "), "OK"
             )
         )
 
@@ -1013,6 +1063,7 @@ if __name__ == "__main__":
     NFStreamTest.test_performance_report_parameter()
     NFStreamTest.test_expiration_management()
     NFStreamTest.test_tunnel_decoding()
+    NFStreamTest.test_linux_cooked_v2()
     NFStreamTest.test_statistical()
     NFStreamTest.test_fingerprint_extraction()
     NFStreamTest.test_export()

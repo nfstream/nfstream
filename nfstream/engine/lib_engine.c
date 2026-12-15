@@ -41,6 +41,9 @@ If not, see <http://www.gnu.org/licenses/>.
 #ifndef DLT_LINUX_SLL
 #define DLT_LINUX_SLL  113
 #endif
+#ifndef DLT_LINUX_SLL2
+#define DLT_LINUX_SLL2 276
+#endif
 #ifndef IPPROTO_IPIP
 #define IPPROTO_IPIP  4
 #endif
@@ -551,6 +554,15 @@ static void packet_dlt_linux_ssl(const uint8_t *packet, uint16_t eth_offset, uin
 }
 
 
+/*
+ * packet_dlt_linux_sll2: Linux cooked capture v2 processing
+ */
+static void packet_dlt_linux_sll2(const uint8_t *packet, uint16_t eth_offset, uint16_t *type, uint16_t *ip_offset) {
+  (*type) = (packet[eth_offset] << 8) + packet[eth_offset+1];
+  (*ip_offset) = 20 + eth_offset;
+}
+
+
 /**
  * packet_dlt_ipv4: Raw IPv4
  */
@@ -598,6 +610,9 @@ static int packet_datalink_checker(uint32_t caplen, const uint8_t *packet, uint1
     break;
   case DLT_LINUX_SLL: // Linux Cooked Capture: 113
     packet_dlt_linux_ssl(packet, eth_offset, type, ip_offset);
+    break;
+  case DLT_LINUX_SLL2: // Linux Cooked Capture v2: 276
+    packet_dlt_linux_sll2(packet, eth_offset, type, ip_offset);
     break;
   case DLT_IEEE802_11_RADIO: // Radiotap link-layer: 127
     if (!packet_dlt_radiotap(packet, caplen, eth_offset, type, ip_offset, radio_len, fc, wifi_len, nf_pkt)) return 0;
